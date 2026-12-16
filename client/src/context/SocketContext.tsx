@@ -8,15 +8,18 @@ interface SocketValue {
 	connected: boolean;
 	/** ids of the people (that you chat with) who have the app open right now */
 	onlineUsers: Set<string>;
+	/** when a person went offline (ISO time), learned live from the server; a person who is online has no entry */
+	lastSeen: Map<string, string>;
 }
 
-const SocketContext = createContext<SocketValue>({ socket: null, connected: false, onlineUsers: new Set() });
+const SocketContext = createContext<SocketValue>({ socket: null, connected: false, onlineUsers: new Set(), lastSeen: new Map() });
 
 export const SocketProvider = ({ children }: { children: ReactNode }) => {
 	const { token, user } = useAuth();
 	const [socket, setSocket] = useState<Socket | null>(null);
 	const [connected, setConnected] = useState(false);
 	const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
+	const [lastSeen, setLastSeen] = useState<Map<string, string>>(new Map());
 
 	useEffect(() => {
 		if (!token || !user) return;
@@ -24,14 +27,20 @@ export const SocketProvider = ({ children }: { children: ReactNode }) => {
 		s.on('connect', () => setConnected(true));
 		s.on('disconnect', () => setConnected(false));
 		s.on('onlineUsers', (ids: string[]) => setOnlineUsers(new Set(ids)));
-		s.on('isOnline', ({ userId, online }: { userId: string; online: boolean }) =>
+		s.on('isOnline', ({ userId, online, lastSeenAt }: { userId: string; online: boolean; lastSeenAt?: string }) => {
 			setOnlineUsers((prev) => {
 				const next = new Set(prev);
 				if (online) next.add(userId);
 				else next.delete(userId);
 				return next;
-			})
-		);
+			});
+			setLastSeen((prev) => {
+				const next = new Map(prev);
+				if (!online && lastSeenAt) next.set(userId, lastSeenAt);
+				else next.delete(userId);
+				return next;
+			});
+		});
 		setSocket(s);
 		return () => {
 			s.removeAllListeners();
@@ -39,10 +48,11 @@ export const SocketProvider = ({ children }: { children: ReactNode }) => {
 			setSocket(null);
 			setConnected(false);
 			setOnlineUsers(new Set());
+			setLastSeen(new Map());
 		};
 	}, [token, user?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-	return <SocketContext.Provider value={{ socket, connected, onlineUsers }}>{children}</SocketContext.Provider>;
+	return <SocketContext.Provider value={{ socket, connected, onlineUsers, lastSeen }}>{children}</SocketContext.Provider>;
 };
 
 export const useSocket = () => useContext(SocketContext);
