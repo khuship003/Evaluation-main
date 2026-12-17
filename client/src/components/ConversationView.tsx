@@ -17,6 +17,7 @@ import { fileUrl } from '~/lib/api';
 import type { ChatSummary } from '~/types';
 import { fileFormat } from '~/utils/files';
 import { formatClock } from '~/utils/format';
+import { formatLastSeen } from '~/utils/lastSeen';
 
 const MAX_STAGED = 5;
 const personPic = '/assets/person.jpg';
@@ -25,7 +26,7 @@ const personPic = '/assets/person.jpg';
 export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 	const navigate = useNavigate();
 	const { user } = useAuth();
-	const { onlineUsers } = useSocket();
+	const { onlineUsers, lastSeen } = useSocket();
 	const { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, notifyTyping } = useConversation(chat._id);
 	const bottomRef = useRef<HTMLDivElement>(null);
 	const stickToBottom = useRef(true);
@@ -35,7 +36,9 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 	const videoRef = useRef<HTMLInputElement>(null);
 	const [newMessage, setNewMessage] = useState('');
 	const partner = chat.partner;
-	const online = !!partner && (onlineUsers.has(partner._id) || !!partner.online);
+	const liveLastSeen = partner ? lastSeen.get(partner._id) : undefined;
+const online = !!partner && (onlineUsers.has(partner._id) || (!!partner.online && !liveLastSeen));
+const lastSeenText = !online && partner ? formatLastSeen(liveLastSeen ?? partner.lastSeenAt) : '';
 
 	// Follow new messages, unless the reader scrolled up (their own messages always scroll down)
 	useLayoutEffect(() => {
@@ -234,7 +237,7 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 						/>
 						<div className='flex min-w-0 flex-1 flex-col'>
 							<span className='truncate font-semibold text-gray-900'>{partner?.name || 'Deleted user'}</span>
-							<span className='h-4 text-xs text-gray-500'>{partnerTyping ? <span className='font-medium text-green-600'>typing…</span> : online ? 'Online' : ''}</span>
+							<span className='h-4 truncate text-xs text-gray-500'>{partnerTyping ? <span className='font-medium text-green-600'>typing…</span> : online ? 'Online' : lastSeenText}</span>
 						</div>
 					</div>
 				</div>
